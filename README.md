@@ -1,159 +1,231 @@
-================================================================================
-                  T CELL EXHAUSTION MODEL – MATLAB IMPLEMENTATION
-================================================================================
+# CRPIT — T Cell Exhaustion Model (MATLAB)
 
-This repository contains a complete MATLAB implementation of a mathematical model 
-for T cell exhaustion dynamics in the tumour microenvironment. The model is 
-formulated as a system of integro‑differential equations with distributed delays, 
-capturing the differentiation of tumour‑reactive T cells through progenitor (P), 
-intermediate (I), and terminal (T) exhausted states.
+A MATLAB implementation of a mechanistic model for T cell exhaustion in the
+tumour microenvironment. The model is a system of integro-differential equations
+with distributed (Beta-kernel) delays that tracks the differentiation of
+tumour-reactive T cells through progenitor (**P**) → intermediate (**I**) →
+terminal (**T**) exhausted states, coupled to tumour cells (**C**) and
+tumour-reactive T cells (**R**).
 
-The code includes:
-  • Numerical integration of the ODE system with history‑dependent delay integrals (RK4).
-  • ABC‑SMC (Approximate Bayesian Computation – Sequential Monte Carlo) inference 
-    to estimate model parameters from experimental data.
-  • Global sensitivity analysis (Sobol’ method) to quantify the influence of 
-    parameters on model outputs.
-  • Extensive plotting and visualisation scripts for publication‑ready figures.
+The code provides:
 
+- a fixed-step RK4 solver for the delay system (`Method_Solve.m`, `Model_CRPIT.m`);
+- ABC-SMC inference of 10 model parameters from experimental data
+  (`Main_ABCSMC.m`);
+- Sobol' global sensitivity analysis (`Main_Sobol.m`);
+- plotting scripts for the figures reported in the study (`Figure_*.m`).
 
-================================================================================
-REPOSITORY STRUCTURE
-================================================================================
+--------------------------------------------------------------------------------
+## IMPORTANT — DATA ARE NOT INCLUDED IN THIS REPOSITORY
+--------------------------------------------------------------------------------
 
-.
-├── Data/                              # Directory for input/output data files
-│   ├── ABCSMC/                        # ABC‑SMC weighted particles (Matrix_*, Weight_*)
-│   ├── Basic/                         # Simulation results from Main_CRPIT
-│   ├── Beta/                          # Data for Beta‑distribution heatmaps
-│   ├── PopDynamics/                   # Population dynamics results from ABC‑SMC
-│   ├── Sobol/                         # Sobol sensitivity matrices
-│   └── TauMechanism/                  # Data for tau‑mechanism simulations
-│
-├── Figure/                            # Generated figures (PNG, PDF, JPEG)
-│
-├── Main_CRPIT.m                       # Main script: simulate treatment conditions
-├── Main_ABCSMC.m                      # Main script: ABC‑SMC parameter inference
-├── Main_Sobol.m                       # Main script: Sobol’ sensitivity analysis
-│
-├── Model_CRPIT.m                      # ODE system with distributed delays
-├── Parameter.m                        # Default model parameters
-├── Method_Solve.m                     # Fixed‑step RK4 solver with history storage
-├── Method_R2.m                        # Coefficient of determination (R²)
-├── Method_DisWeight.m                 # Weighted kernel density estimation
-├── Method_SobolLHSPara.m              # Map LHS vector to model parameters
-├── Method_SobolParaSetting.m          # Parameter bounds for Sobol analysis
-│
-├── Figure_Beta.m                      # Beta distribution visualisation
-├── Figure_Beta_Para.m                 # (auxiliary) Beta parameters
-├── Figure_Heatmap.m                   # Heatmaps of AUC vs parameters
-├── Figure_Heatmap_Beta.m              # Heatmaps for Beta‑parameter sensitivity
-├── Figure_SimABC.m                    # Calibration plots (ABC‑SMC vs experiments)
-├── Figure_SobolBarChart_*.m           # Bar charts for first‑/total‑order indices
-├── Figure_SobolFirst.m                # Convergence of first‑order indices
-├── Figure_SobolTotal.m                # Convergence of total‑order indices
-├── Figure_SobolTwo.m                  # Second‑order heatmaps (Sij)
-├── Figure_VP_AUC.m                    # AUC boxplots with significance tests
-├── Figure_VP_CharaCorr.m              # Characteristic‑time scatter & correlation
-├── Figure_VP_CharaTime.m              # Ridge plots of characteristic times
-├── Figure_VP_KWTest.m                 # Kruskal‑Wallis test plots
-├── Figure_VP_ParaDis.m                # Posterior densities from ABC‑SMC
-├── Figure_VP_PopRatio.m               # Population proportions (condition‑wise)
-└── Figure_VP_PopSubset.m              # Population proportions (state‑wise)
+**This repository contains code only. No simulation results, no fitted
+particles, and no sensitivity matrices are uploaded.** The `Data/` tree is
+empty on a fresh clone and is not tracked by Git.
 
+Consequently, the scripts **cannot be run in the order they are listed**.
+The correct order is:
 
-================================================================================
-DEPENDENCIES
-================================================================================
+    1. create the Data/ directory tree   (once, manually)
+    2. run the Main_* scripts to GENERATE data
+    3. run the Figure_* scripts to ANALYSE / plot the data
 
-  • MATLAB (R2019b or later recommended)
-  • Statistics and Machine Learning Toolbox – required for:
-      ksdensity, lhsdesign, prctile, ranksum, kruskalwallis, betapdf (optional),
-      and boxplot.
-  • Parallel Computing Toolbox – used in Main_ABCSMC and Main_Sobol for parfor loops
-    (can be disabled if not available).
+All `save` and `load` calls use relative paths such as `Data/Basic/...`,
+`Data/ABCSMC/...`, `Data/PopDynamics/...`, `Data/Sobol/...` and
+`Data/TauMechanism/...`. MATLAB's `save` and `load` **do not create missing
+directories**, so step 1 is mandatory: running a Main script on a fresh clone
+fails with a "directory does not exist" error.
 
-All other functions are implemented natively.
+--------------------------------------------------------------------------------
+## 1. REPOSITORY STRUCTURE
+--------------------------------------------------------------------------------
 
+    .
+    ├── Main_CRPIT.m          simulate one treatment condition (Control / Anti-PD-1 / combo)
+    ├── Main_ABCSMC.m         ABC-SMC parameter inference; writes Data/ABCSMC/
+    ├── Main_Sobol.m          Sobol' sampling; writes Data/Sobol/SobolDataOptimized.mat
+    │
+    ├── Model_CRPIT.m         ODE right-hand side with distributed-delay integrals
+    │                         (local functions Integral_RP / Integral_PI / Integral_IT)
+    ├── Parameter.m           default parameter values (global struct `params`)
+    ├── Method_Solve.m        fixed-step RK4 solver with history storage
+    │                         (local function RK4_step)
+    ├── Method_R2.m           coefficient of determination
+    ├── Method_DisWeight.m    weighted kernel density estimate
+    ├── Method_SobolLHSPara.m map an LHS vector to the parameter struct
+    ├── Method_SobolParaSetting.m  parameter names and sampling bounds
+    ├── ColorMatrix.m         RGB colour palette for the Sobol' bar charts
+    │
+    ├── Figure_*.m            figure scripts (see section 5)
+    ├── Figure/               output directory for exported figures (empty on clone)
+    └── README.md
 
-================================================================================
-GETTING STARTED
-================================================================================
+    Data/   (NOT included; create manually — see section 2)
+    ├── Basic/           Main_CRPIT time series
+    ├── ABCSMC/          ABC-SMC particles and weights
+    ├── PopDynamics/     simulated population trajectories
+    ├── Sobol/           Sobol' indices and sampling matrices
+    ├── Beta/            pre-computed Beta-kernel sensitivity data
+    └── TauMechanism/    delay-mechanism simulation results
 
-1. Set up the environment
-   Ensure all .m files are in the MATLAB search path (or run the scripts from the 
-   project root folder).
+--------------------------------------------------------------------------------
+## 2. STEP 1 — CREATE THE DATA DIRECTORIES
+--------------------------------------------------------------------------------
 
-2. Run a basic simulation
-   >> Main_CRPIT
-   This simulates the model under the chosen treatment condition (Control, 
-   Anti‑PD‑1, or combination). Results are saved in Data/Basic/.
-   To change treatment, modify the 'Index' variable inside the script:
-      1 = Control, 2 = Anti‑PD‑1, 3 = Combination.
+From the repository root, in MATLAB:
 
-3. Perform ABC‑SMC inference
-   >> Main_ABCSMC
-   Runs the ABC‑SMC algorithm to infer the 10 model parameters from experimental 
-   data (control group). Weighted particles for each generation are saved in 
-   Data/ABCSMC/. You can adjust M (number of particles) and H (tolerance sequence) 
-   inside the script.
+    mkdir Data
+    mkdir Data/Basic
+    mkdir Data/ABCSMC
+    mkdir Data/PopDynamics
+    mkdir Data/Sobol
+    mkdir Data/Beta
+    mkdir Data/TauMechanism
+    mkdir Figure
 
-4. Run Sobol’ sensitivity analysis
-   >> Main_Sobol
-   Performs a full Sobol’ variance‑based sensitivity analysis for all five state 
-   variables (C, R, P, I, T) at five time points. Output is stored in 
-   Data/Sobol/SobolDataOptimized.mat. This step is computationally intensive and 
-   may take several hours.
+(Or use `mkdir -p Data/{Basic,ABCSMC,PopDynamics,Sobol,Beta,TauMechanism} Figure`
+in a shell.)
 
-5. Generate figures
-   After running the necessary simulations or loading existing data, execute the 
-   desired Figure_*.m scripts, e.g.:
-   >> Figure_Beta
-   >> Figure_SimABC
-   >> Figure_VP_AUC
-   All figures are saved in the Figure/ folder in PNG, PDF, and JPEG formats.
+--------------------------------------------------------------------------------
+## 3. STEP 2 — GENERATE DATA WITH THE MAIN SCRIPTS
+--------------------------------------------------------------------------------
 
+**3.1 Basic simulation — `Main_CRPIT`**
 
-================================================================================
-INPUT DATA FILES
-================================================================================
+    >> Main_CRPIT
 
-The code expects certain .mat files to be present in the Data/ subdirectories. 
-Some are generated by the main scripts, while others are provided as part of the 
-repository (e.g., experimental data).
+Selects a treatment arm by the `Index` variable at the top of the script:
 
-Essential data files:
-  • Data/PopDynamics/C_VP_P*.mat, R_VP_P*.mat, … – matrices (time × simulations) 
-    generated by Main_ABCSMC.
-  • Data/ABCSMC/Matrix_*_P*.mat, Weight_*_P*.mat – output of Main_ABCSMC.
-  • Data/Sobol/STi_*.mat, Si_*.mat, Sij_*.mat – output of Main_Sobol.
-  • Data/TauMechanism/1-1_data.mat, … – simulation results for tau‑mechanism studies.
-  • Data/Beta/Data*.mat – pre‑computed sensitivity data for Beta‑distribution plots.
+    1 = Control,  2 = Anti-PD-1,  3 = Anti-PD-1 + Anti-CTLA-4
 
-If you run the main scripts in the order Main_ABCSMC → Main_Sobol, the necessary 
-data will be generated automatically.
+Simulates over `tspan = [0 25]` days with `dt = 0.01` and initial state
+`[C, R, P, I, T] = [5e5, 0, 0, 0, 0]`. Writes
 
+    Data/Basic/{Control,AntiPD1,AntiPD1CTLA4}_data.mat
 
-================================================================================
-OUTPUT FILES
-================================================================================
+containing `Result = [t, C, R, P, I, T]`.
 
-Script               | Output location                   | Description
----------------------|-----------------------------------|-----------------------------------------------
-Main_CRPIT           | Data/Basic/*_data.mat            | Time series (t, C, R, P, I, T) for selected treatment.
-Main_ABCSMC          | Data/ABCSMC/Matrix_*_P1.mat,     | Weighted particles (10×M) and normalised weights
-                     | Weight_*_P1.mat                  | for each generation.
-Main_Sobol           | Data/Sobol/SobolDataOptimized.mat| All matrices (A, B, ABi, BAi, Cij) used for
-                     |                                  | Sobol index computation.
-All Figure_*.m       | Figure/                          | High‑quality figures in PNG, PDF, and JPEG.
+**3.2 ABC-SMC inference — `Main_ABCSMC`**
 
+    >> Main_ABCSMC
 
-================================================================================
-CUSTOMISATION
-================================================================================
+Infers the 10 parameters
 
-  • Model parameters: Edit Parameter.m to change default values.
-  • ABC‑SMC settings: Modify M, H, h (kernel bandwidth) in Main_ABCSMC.
-  • Sobol analysis: Adjust N (sample size) and time_points in Main_Sobol.
-  • Visualisation: Figure scripts are self‑contained; change colours, fonts, or 
-    layout as needed.
+    [alpha_c, K_c, N, K_t, phi_p, K_P, phi_i, K_I, phi_t, K_T]
+
+from experimental data that are **hard-coded inside the script** (tumour
+volume at days 6–18 and P/I/T subset proportions at days 9–21; see the
+`2.1 EXPERIMENTAL DATA` block). No external data file is read.
+
+Tune `M` (particles per generation) and `H` (tolerance sequence) near the top
+of the script; the Gaussian kernel bandwidth `h` is set inside
+`Method_ABCSMC`. The script starts a parallel pool (`parpool`) automatically.
+It writes
+
+    Data/ABCSMC/Matrix_<gen>_P1.mat
+    Data/ABCSMC/Weight_<gen>_P1.mat
+
+for generation 0 and each subsequent generation.
+
+**3.3 Sobol' sensitivity analysis — `Main_Sobol`**
+
+    >> Main_Sobol
+
+Draws LHS matrices for the 10 parameters from `Method_SobolParaSetting.m`,
+evaluates the model at five time points (5, 10, 15, 20, 25 days), and writes
+
+    Data/Sobol/SobolDataOptimized.mat
+
+which contains the raw sampling matrices (`A`, `B`, `ABi`, `BAi`, `C_ij`) and
+the corresponding model outputs. Sample size `N` is 10 by default; increase
+it for converged indices (the study used a much larger `N`). This step is
+computationally intensive.
+
+--------------------------------------------------------------------------------
+## 4. DATA THAT MUST BE SUPPLIED BY THE USER
+--------------------------------------------------------------------------------
+
+The repository does **not** include the experimental/simulation `.mat` files
+that the figure scripts read. The following datasets must be produced or
+obtained before the corresponding figures can be generated:
+
+| Directory | Files | Used by | How to obtain |
+|---|---|---|---|
+| `Data/PopDynamics/` | `C_VP_P*.mat`, `R_VP_P*.mat`, `P_VP_P*.mat`, `I_VP_P*.mat`, `T_VP_P*.mat`, `Matrix_VP_P*.mat` | `Figure_SimABC`, `Figure_Heatmap`, all `Figure_VP_*` | **Not produced by any script in this repo.** Generate from ABC-SMC posterior simulations (three treatment conditions, P1–P3) and save as `[time × simulations]` matrices |
+| `Data/Sobol/` | `STi_<state>.mat`, `Si_<state>.mat`, `Sij_<state>.mat`, `data_S.mat`, `data_ST.mat` | `Figure_SobolBarChart_*`, `Figure_SobolTwo`, `Figure_SobolFirst`, `Figure_SobolTotal` | **Not produced by `Main_Sobol`.** Compute first/total/second-order indices from `SobolDataOptimized.mat` and save with the variable names `STi_X`, `Si_X` (X = C,R,P,I,T) |
+| `Data/Beta/` | `Data1.mat` … `Data9.mat` | `Figure_Heatmap_Beta` | Pre-computed Beta-kernel sensitivity data from the study; not generated by the included code |
+| `Data/TauMechanism/` | `1-1_data.mat`, `1-4_data.mat`, `2-6_data.mat`, `4-1_data.mat`, `4-4_data.mat`, `6-2_data.mat` | `Figure_Beta` | Delay-mechanism simulations, each storing `[time, volume, R, P, I, T]` |
+
+`Main_ABCSMC` writes only the `ABCSMC/` particle files; it does **not** save
+the `PopDynamics/` matrices that most `Figure_VP_*` scripts need. Likewise,
+`Main_Sobol` saves only the raw sampling matrices, not the derived Sobol'
+indices. These post-processing steps are not included in this repository and
+must be supplied by the user.
+
+--------------------------------------------------------------------------------
+## 5. STEP 3 — ANALYSE AND PLOT
+--------------------------------------------------------------------------------
+
+Once the data files above are present, run any of the figure scripts from the
+repository root. They are self-contained and read their inputs from `Data/`:
+
+| Script | Figure |
+|---|---|
+| `Figure_Beta` | Time courses and proportions for six delay mechanisms (Beta kernel) |
+| `Figure_Beta_Para` | Shape flexibility of the Beta delay kernel |
+| `Figure_Heatmap` | AUC heatmaps over parameter pairs |
+| `Figure_Heatmap_Beta` | Nine-panel Beta-parameter sensitivity heatmap |
+| `Figure_SimABC` | Model-vs-experiment calibration plots |
+| `Figure_SobolBarChart_{C,R,P,I,T}` | First- and total-order Sobol' bar charts |
+| `Figure_SobolFirst` / `Figure_SobolTotal` | Convergence of first-/total-order indices |
+| `Figure_SobolTwo` | Second-order interaction heatmaps |
+| `Figure_VP_AUC` | AUC boxplots with significance tests |
+| `Figure_VP_CharaCorr` | Characteristic-time scatter and correlation |
+| `Figure_VP_CharaTime` | Ridge plots of characteristic times |
+| `Figure_VP_KWTest` | Kruskal–Wallis test plots |
+| `Figure_VP_ParaDis` | ABC-SMC posterior densities |
+| `Figure_VP_PopRatio` | Population proportions, condition-wise |
+| `Figure_VP_PopSubset` | Population proportions, state-wise |
+
+Exported figures go to `Figure/` (PNG / PDF / JPEG; some scripts save
+automatically, others leave the `print` command commented out).
+
+**Colour helper:** `Figure_SobolBarChart_*.m` call `ColorMatrix.m`, which
+returns a 1×14 cell array of RGB triples; the scripts pick indices
+1, 3, 4, 6, 7, 9, 10, 11, 13, 14 for the ten parameters. `ColorMatrix.m` is
+included in this repository and uses the same palette as `Figure_SobolFirst.m`,
+so the Sobol' figures are colour-consistent.
+
+--------------------------------------------------------------------------------
+## 6. DEPENDENCIES
+--------------------------------------------------------------------------------
+
+- MATLAB (R2019b or later recommended).
+- Statistics and Machine Learning Toolbox — for `ksdensity`, `lhsdesign`,
+  `prctile`, `ranksum`, `kruskalwallis`, `boxplot`; `betapdf` is optional
+  (`Figure_Beta_Para.m` has a manual log-domain fallback).
+- Parallel Computing Toolbox — `Main_ABCSMC.m` uses `parfor` / `parpool`;
+  `Main_Sobol.m` runs without it but benefits from it.
+
+All ODE/delay/integration helpers are implemented locally in `Model_CRPIT.m`
+and `Method_Solve.m`; the only plotting helper, `ColorMatrix.m`, is included
+in this repository.
+
+--------------------------------------------------------------------------------
+## 7. QUICK START (SUMMARY)
+--------------------------------------------------------------------------------
+
+    % 1. one-time setup
+    mkdir Data; mkdir Data/Basic; mkdir Data/ABCSMC; mkdir Data/PopDynamics
+    mkdir Data/Sobol; mkdir Data/Beta; mkdir Data/TauMechanism; mkdir Figure
+
+    % 2. generate data
+    Main_CRPIT        % -> Data/Basic/
+    Main_ABCSMC       % -> Data/ABCSMC/  (experimental data are hard-coded)
+    Main_Sobol        % -> Data/Sobol/SobolDataOptimized.mat
+
+    % 3. supply the extra .mat files listed in section 4, then plot
+    Figure_SimABC
+    Figure_VP_AUC
+    Figure_SobolBarChart_C
+    % ... etc.
